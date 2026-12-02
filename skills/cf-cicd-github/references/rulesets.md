@@ -48,7 +48,7 @@ In an organization, `setup-repo.sh --protect-production` adds [../templates/rule
 ```json
 {
   "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": false,
-  "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY",
+  "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
   "delete_branch_on_merge": true, "allow_auto_merge": true, "allow_update_branch": true
 }
 ```

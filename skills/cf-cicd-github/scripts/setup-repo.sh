@@ -78,7 +78,7 @@ cp "$templates/release-tags.json" "$tmp/release-tags.json"
 rulesets=(main release-tags)
 if $protect_production; then cp "$templates/production.json" "$tmp/production.json"; rulesets+=(production); fi
 
-settings='{"allow_squash_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY","delete_branch_on_merge":true,"allow_auto_merge":true,"allow_update_branch":true}'
+settings='{"allow_squash_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"COMMIT_MESSAGES","delete_branch_on_merge":true,"allow_auto_merge":true,"allow_update_branch":true}'
 # name|color|description: the labels pr-title.yml sets and .github/release.yml groups by.
 labels=(
   "feature|1d76db|feat: a new capability"

@@ -27,7 +27,7 @@ Present these and wait for answers. Repo settings and rulesets are outward-facin
 
 These are fixed, because the release flow depends on them:
 
-- Squash merge only, with the PR title as the commit title.
+- Squash merge only, with the PR title as the commit title and the branch's commit messages as the body. Not the PR description: agent-written descriptions can carry tool attribution lines, which would then land in `main`'s history. `Closes #N` in a commit message still closes the issue.
 - Merged branches are deleted. That also removes their Cloudflare Preview when Previews have auto-delete on.
 - `main` can't be deleted or force-pushed, and it changes only through PRs passing `ci-ok` and `pr-title`.
 - Only admins create, move or delete `v*.*.*` tags, because a tag is a release.
