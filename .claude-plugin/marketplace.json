@@ -1,0 +1,25 @@
+{
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
+  "name": "cloudflare-cicd",
+  "description": "Skills for running CI/CD of Cloudflare Workers and Pages from GitHub.",
+  "owner": {
+    "name": "Kyle Taylor",
+    "url": "https://github.com/kyletaylored"
+  },
+  "plugins": [
+    {
+      "name": "cloudflare-cicd",
+      "source": "./",
+      "description": "Workers Builds vs GitHub Actions, Builds settings as code, tag-based releases, GitHub repo setup, and optional Datadog CI reporting for Cloudflare projects.",
+      "repository": "https://github.com/kyletaylored/cloudflare-cicd",
+      "license": "MIT",
+      "keywords": [
+        "cloudflare",
+        "workers",
+        "ci-cd",
+        "github-actions",
+        "releases"
+      ]
+    }
+  ]
+}

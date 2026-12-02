@@ -1,0 +1,22 @@
+{
+  "name": "cloudflare-cicd",
+  "description": "CI/CD for Cloudflare Workers and Pages from GitHub: choose between Workers Builds and GitHub Actions, keep Builds settings in the repo, ship production from release tags, set up GitHub branches and rulesets, and optionally report builds to Datadog.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Kyle Taylor",
+    "url": "https://github.com/kyletaylored"
+  },
+  "repository": "https://github.com/kyletaylored/cloudflare-cicd",
+  "license": "MIT",
+  "keywords": [
+    "cloudflare",
+    "workers",
+    "pages",
+    "workers-builds",
+    "github-actions",
+    "wrangler",
+    "ci-cd",
+    "rulesets",
+    "releases"
+  ]
+}

@@ -1,0 +1,69 @@
+name: CI
+
+# Runs on every PR, whatever its base (main, hotfix/*, a stacked layer).
+# Each part runs only when its paths changed, and `ci-ok` always runs and is
+# the required check: a required check skipped by a path filter would stay
+# pending forever. Glue jobs run on ubuntu-slim; checks share one job so the
+# install happens once and minutes round up once. PR titles are checked
+# separately (pr-title.yml).
+#
+# If the project runs its tests in Cloudflare Preview builds instead (the
+# "everything in Cloudflare" option), drop the `checks` job and keep `ci-ok`.
+
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-slim
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api: ['workers/api/**', 'packages/**', 'package-lock.json']
+            web: ['workers/web/**', 'packages/**', 'package-lock.json']
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: API
+        if: needs.changes.outputs.api == 'true'
+        run: npm run typecheck --workspace workers/api && npm test --workspace workers/api
+      - name: Web
+        if: needs.changes.outputs.web == 'true'
+        run: npm run build --workspace workers/web
+
+  ci-ok:
+    if: always()
+    needs: [changes, checks]
+    runs-on: ubuntu-slim
+    steps:
+      - name: All required jobs passed or were skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

@@ -1,0 +1,22 @@
+# Copy to .github/release.yml. It tells GitHub how to group generated release notes. Labels come
+# from the pr-title workflow, which sets one per PR from its title's type.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+      - renovate
+  categories:
+    - title: Breaking changes
+      labels: [breaking]
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [fix]
+    - title: Performance
+      labels: [performance]
+    - title: Documentation
+      labels: [documentation]
+    - title: Maintenance
+      labels: [maintenance]
+    - title: Other changes
+      labels: ['*']

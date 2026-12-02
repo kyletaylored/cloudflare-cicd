@@ -1,0 +1,63 @@
+{
+  "repository": "acme/shop",
+  "buildToken": "acme-shop builds",
+  "workers": {
+    "shop-api": {
+      "productionBranch": "production",
+      "production": {
+        "rootDirectory": "workers/api",
+        "buildCommand": "",
+        "deployCommand": "npm run deploy:cf",
+        "pathIncludes": ["workers/api/*", "packages/*", "package-lock.json", "scripts/ci-run.mjs", "scripts/ci-lib.mjs"],
+        "pathExcludes": ["*.md"],
+        "buildCaching": true,
+        "vars": { "NODE_OPTIONS": "--max-old-space-size=4096" }
+      },
+      "previews": {
+        "rootDirectory": "workers/api",
+        "deployCommand": "npm run preview:cf",
+        "pathIncludes": ["workers/api/*", "packages/*", "package-lock.json"],
+        "pathExcludes": ["*.md"],
+        "buildCaching": true
+      }
+    },
+    "shop-api-staging": {
+      "productionBranch": "main",
+      "production": {
+        "rootDirectory": "workers/api",
+        "deployCommand": "npx wrangler deploy --env staging",
+        "pathIncludes": ["workers/api/*", "packages/*", "package-lock.json"],
+        "buildCaching": true
+      },
+      "previews": false
+    },
+    "shop-web": {
+      "productionBranch": "production",
+      "production": {
+        "rootDirectory": "workers/web",
+        "buildCommand": "npm run build",
+        "deployCommand": "npx wrangler deploy",
+        "pathIncludes": ["workers/web/*", "packages/*", "package-lock.json"],
+        "buildCaching": true
+      },
+      "previews": {
+        "rootDirectory": "workers/web",
+        "buildCommand": "npm run build",
+        "pathIncludes": ["workers/web/*", "packages/*", "package-lock.json"],
+        "buildCaching": true
+      }
+    }
+  },
+  "pages": {
+    "shop-docs": {
+      "productionBranch": "production",
+      "previews": { "include": ["main"], "exclude": [] },
+      "pathIncludes": ["docs/*", "package-lock.json"],
+      "pathExcludes": [],
+      "rootDir": "docs",
+      "buildCommand": "npm run build",
+      "destinationDir": "dist",
+      "buildCaching": true
+    }
+  }
+}

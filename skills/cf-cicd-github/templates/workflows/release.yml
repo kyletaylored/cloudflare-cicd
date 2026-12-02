@@ -1,0 +1,152 @@
+name: Release
+
+# Pushing a vX.Y.Z tag is the release:
+#   git tag v1.4.0 && git push origin v1.4.0
+# (or create a release with a new tag on GitHub's Releases page). This
+# workflow checks who tagged it and where the commit came from, optionally
+# checks staging, creates the GitHub Release with notes generated from merged
+# PR titles (.github/release.yml groups them by label), and moves the
+# `production` branch to the tag. Cloudflare deploys production from
+# `production`, and the deploy script refuses commits without a release tag,
+# so a stray push to `production` deploys nothing.
+#
+# Install this once the project releases from tags. During early development
+# `main` is the production branch and this workflow isn't needed.
+#
+# Optional staging gate (repository variables):
+#   STAGING_HEALTH_URL     a URL on staging (the `main` Preview) whose response
+#                          includes the deployed commit SHA, e.g. /health
+#   STAGING_WAIT_MINUTES   how long to wait for staging to serve the commit (default 10)
+# Unset STAGING_HEALTH_URL and the gate is skipped. Waiting bills Actions minutes.
+#
+# Manual run: redeploy or roll back to an existing tag. Moving production to
+# an older tag isn't a fast-forward, so a rollback needs allow_rollback.
+# Rolling back code doesn't roll back database migrations.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to deploy, e.g. v1.4.0'
+        required: true
+      allow_rollback:
+        description: 'Allow moving production back to an older tag'
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-promote
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-slim
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Only repository admins release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          p=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+          [ "$p" = admin ] && { echo "$GITHUB_ACTOR is an admin."; exit 0; }
+          echo "::error::$GITHUB_ACTOR ($p) can't release."
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" && echo "Deleted tag $TAG."
+          fi
+          exit 1
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: source
+        name: The tag is a release on main or a hotfix branch
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not vX.Y.Z."; exit 1; }
+          SHA=$(git rev-list -n 1 "$TAG")
+          # production's own history counts, so an old hotfix tag can be redeployed.
+          if [ -z "$(git branch -r --contains "$SHA" --list 'origin/main' 'origin/hotfix/*' 'origin/production' | head -n 1)" ]; then
+            echo "::error::$TAG ($SHA) is not on main, a hotfix/* branch or production."; exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Staging serves this commit
+        # Staging is main's Preview, so the gate applies to new tags on main only.
+        if: github.event_name == 'push' && vars.STAGING_HEALTH_URL != ''
+        env:
+          URL: ${{ vars.STAGING_HEALTH_URL }}
+          WAIT: ${{ vars.STAGING_WAIT_MINUTES || 10 }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -uo pipefail
+          if ! git branch -r --contains "$SHA" --list origin/main | grep -q .; then
+            echo "Not a commit on main (hotfix); staging doesn't run it. Skipping the staging gate."; exit 0
+          fi
+          deadline=$(( $(date +%s) + WAIT * 60 ))
+          while :; do
+            body=$(curl -fsS --max-time 15 "$URL" || true)
+            if grep -q -e "$SHA" -e "${SHA:0:7}" <<< "$body"; then echo "Staging serves $SHA."; exit 0; fi
+            [ "$(date +%s)" -ge "$deadline" ] && { echo "::error::Staging didn't serve $SHA within $WAIT minutes ($URL). Production wasn't moved."; exit 1; }
+            sleep 20
+          done
+
+  release:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists (created on GitHub); leaving it as is."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+          fi
+
+  promote:
+    needs: [check, release]
+    if: >-
+      always() && needs.check.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Move production to the tag
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+          ALLOW_ROLLBACK: ${{ inputs.allow_rollback || false }}
+        run: |
+          set -euo pipefail
+          if CURRENT=$(git rev-parse -q --verify origin/production); then
+            if [ "$CURRENT" = "$SHA" ]; then echo "production is already at $TAG."; exit 0; fi
+            if git merge-base --is-ancestor "$CURRENT" "$SHA"; then
+              git push origin "$SHA:refs/heads/production"
+            elif [ "$ALLOW_ROLLBACK" = true ]; then
+              git push --force origin "$SHA:refs/heads/production"
+            else
+              echo "::error::$TAG is behind production ($CURRENT). Re-run manually with allow_rollback."; exit 1
+            fi
+          else
+            git push origin "$SHA:refs/heads/production"
+          fi
+          echo "### production → $TAG (\`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Cloudflare builds production from here; watch the Workers Builds check runs on the commit." >> "$GITHUB_STEP_SUMMARY"
